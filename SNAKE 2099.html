@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SNAKE LVL UP: The Grid Garden</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <style>
+        :root {
+            --hot-pink: #FF4ECD;
+            --neon-blue: #00F5FF;
+            --neon-green: #39FF14;
+            --cyber-yellow: #FFD300;
+            --deep-purple: #1a0033;
+            --black: #0d0d0d;
+        }
+
+        body {
+            font-family: 'VT323', monospace;
+            background-color: var(--black);
+            color: white;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: radial-gradient(ellipse at bottom, var(--deep-purple), var(--black));
+        }
+
+        .font-press-start { font-family: 'Press Start 2P', cursive; }
+
+        .text-glow { text-shadow: 0 0 8px currentColor; }
+        .box-glow { box-shadow: 0 0 15px currentColor; }
+
+        .arcade-button {
+            background-color: rgba(255, 255, 255, 0.1);
+            border: 2px solid var(--neon-blue);
+            box-shadow: 0 0 10px var(--neon-blue), inset 0 0 10px var(--neon-blue);
+            transition: all 0.2s ease-in-out;
+            color: var(--neon-blue);
+            text-shadow: 0 0 5px var(--neon-blue);
+        }
+        .arcade-button:hover {
+            background-color: rgba(0, 245, 255, 0.2);
+            transform: translateY(-2px);
+            box-shadow: 0 0 15px var(--neon-blue), inset 0 0 15px var(--neon-blue);
+        }
+        
+        .screen-fade-in {
+            animation: fadeIn 0.5s forwards;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        #confetti-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 99;
+        }
+
+        /* Level Map Styles */
+        .level-map {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px;
+        }
+        .level-node {
+            width: 60px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            border: 2px solid;
+        }
+        .level-node.locked {
+            background-color: #333;
+            color: #666;
+            border-color: #666;
+            cursor: not-allowed;
+        }
+        .level-node.unlocked {
+            background-color: var(--cyber-yellow);
+            color: var(--black);
+            border-color: var(--cyber-yellow);
+        }
+        .level-node.completed {
+            background-color: var(--hot-pink);
+            color: white;
+            border-color: var(--hot-pink);
+        }
+        .level-node:not(.locked):hover {
+            transform: scale(1.1);
+            box-shadow: 0 0 15px currentColor;
+        }
+
+        /* Snake Selector Styles */
+        .snake-card {
+            border: 2px solid #555;
+            padding: 10px;
+            border-radius: 10px;
+            transition: border-color 0.2s;
+        }
+        .snake-card.selected {
+            border-color: var(--hot-pink);
+            box-shadow: 0 0 10px var(--hot-pink);
+        }
+        .snake-preview {
+            width: 80px;
+            height: 20px;
+            border-radius: 10px;
+        }
+
+        /* Controller Styles */
+        #controller {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 5px;
+            width: 150px;
+            height: 150px;
+            margin-top: 20px;
+        }
+        .control-btn {
+            background-color: rgba(0, 245, 255, 0.2);
+            border: 2px solid var(--neon-blue);
+            color: var(--neon-blue);
+            font-size: 2rem;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            user-select: none;
+            box-shadow: 0 0 8px var(--neon-blue);
+            transition: all 0.1s ease-in-out;
+        }
+        .control-btn:active {
+            transform: scale(0.95);
+            background-color: rgba(0, 245, 255, 0.4);
+            box-shadow: 0 0 15px var(--neon-blue);
+        }
+        #up-btn { grid-column: 2; grid-row: 1; }
+        #left-btn { grid-column: 1; grid-row: 2; }
+        #right-btn { grid-column: 3; grid-row: 2; }
+        #down-btn { grid-column: 2; grid-row: 3; }
+    </style>
+</head>
+<body class="overflow-hidden">
+
+    <div id="app-container" class="w-full h-full max-w-5xl mx-auto flex items-center justify-center p-4">
+        
+        <!-- Main Menu Screen -->
+        <div id="main-menu" class="text-center space-y-8 screen-fade-in">
+            <h1 class="text-5xl md:text-7xl font-press-start text-glow" style="color: var(--hot-pink);">SNAKE LVL UP</h1>
+            <p class="text-2xl md:text-3xl" style="color: var(--neon-blue);">The Grid Garden Awaits</p>
+            <div class="flex flex-col items-center space-y-4">
+                <button id="start-game-btn" class="arcade-button font-press-start text-xl md:text-2xl py-3 px-10 rounded-lg w-full max-w-sm">
+                    ▶ PLAY
+                </button>
+                <button id="settings-btn" class="arcade-button font-press-start text-xl md:text-2xl py-3 px-10 rounded-lg w-full max-w-sm">
+                    ⚙️ SETTINGS
+                </button>
+            </div>
+        </div>
+
+        <!-- Level Select Screen -->
+        <div id="level-select-screen" class="hidden w-full text-center screen-fade-in">
+            <h2 class="text-4xl font-press-start mb-8 text-glow" style="color: var(--neon-blue);">SELECT LEVEL</h2>
+            <div id="level-map" class="level-map p-4"></div>
+            <button id="level-back-btn" class="arcade-button text-xl py-2 px-8 rounded-lg mt-8">
+                BACK
+            </button>
+        </div>
+
+        <!-- Game Screen -->
+        <div id="game-screen" class="hidden w-full h-full flex flex-col items-center justify-center">
+            <div class="w-full border-4 p-4 rounded-lg box-glow" style="border-color: var(--neon-blue); color: var(--neon-blue);">
+                <div class="w-full flex justify-between items-center mb-4 px-2">
+                    <div class="text-3xl">SCORE: <span id="score" class="text-glow" style="color: var(--neon-green);">0</span></div>
+                    <div class="text-3xl">LEVEL: <span id="level" class="text-glow" style="color: var(--hot-pink);">1</span></div>
+                    <div class="text-3xl">TIME: <span id="time" class="text-glow" style="color: var(--cyber-yellow);">600</span></div>
+                </div>
+                <canvas id="game-canvas" class="rounded-lg bg-black/50"></canvas>
+            </div>
+            <!-- Controller -->
+            <div id="controller">
+                <div id="up-btn" class="control-btn">▲</div>
+                <div id="left-btn" class="control-btn">◀</div>
+                <div id="right-btn" class="control-btn">▶</div>
+                <div id="down-btn" class="control-btn">▼</div>
+            </div>
+        </div>
+        
+        <!-- Game Over / Level Complete Screen -->
+        <div id="end-level-screen" class="hidden text-center space-y-6 p-8 bg-black/80 rounded-xl border-4 box-glow screen-fade-in" style="border-color: var(--hot-pink); color: var(--hot-pink);">
+            <h2 id="end-level-title" class="text-5xl font-press-start"></h2>
+            <p id="end-level-message" class="text-3xl"></p>
+            <p class="text-4xl">Final Score: <span id="final-score" class="font-bold text-glow" style="color: var(--neon-green);">0</span></p>
+            <div id="end-level-buttons" class="flex flex-col md:flex-row items-center space-y-4 md:space-y-0 md:space-x-4 font-press-start"></div>
+        </div>
+
+        <!-- Settings Screen -->
+        <div id="settings-screen" class="hidden text-center space-y-8 p-8 bg-black/80 rounded-xl border-4 box-glow w-full max-w-lg screen-fade-in" style="border-color: var(--neon-green); color: var(--neon-green);">
+            <h2 class="text-4xl font-press-start">SETTINGS</h2>
+            <div class="text-left space-y-6 text-2xl">
+                <div class="flex items-center justify-between">
+                    <label for="sound-toggle">Sound FX:</label>
+                    <button id="sound-toggle" class="px-6 py-2 rounded-lg font-bold text-black" style="background-color: var(--hot-pink);">ON</button>
+                </div>
+                <div>
+                    <label class="block mb-4 text-center">Choose Your Snake:</label>
+                    <div id="snake-selector-container" class="space-y-4"></div>
+                </div>
+            </div>
+            <button id="settings-back-btn" class="arcade-button font-press-start text-xl py-3 px-10 rounded-lg mt-6">
+                SAVE & EXIT
+            </button>
+        </div>
+    </div>
+    <canvas id="confetti-canvas"></canvas>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DOM Elements ---
+            const mainMenu = document.getElementById('main-menu');
+            const levelSelectScreen = document.getElementById('level-select-screen');
+            const gameScreen = document.getElementById('game-screen');
+            const endLevelScreen = document.getElementById('end-level-screen');
+            const settingsScreen = document.getElementById('settings-screen');
+            const startGameBtn = document.getElementById('start-game-btn');
+            const settingsBtn = document.getElementById('settings-btn');
+            const levelBackBtn = document.getElementById('level-back-btn');
+            const settingsBackBtn = document.getElementById('settings-back-btn');
+            const soundToggleBtn = document.getElementById('sound-toggle');
+            const snakeSelectorContainer = document.getElementById('snake-selector-container');
+            const levelMap = document.getElementById('level-map');
+            const scoreEl = document.getElementById('score');
+            const levelEl = document.getElementById('level');
+            const timeEl = document.getElementById('time');
+            const endLevelTitle = document.getElementById('end-level-title');
+            const endLevelMessage = document.getElementById('end-level-message');
+            const finalScoreEl = document.getElementById('final-score');
+            const endLevelButtons = document.getElementById('end-level-buttons');
+            const canvas = document.getElementById('game-canvas');
+            const ctx = canvas.getContext('2d');
+            const confettiCanvas = document.getElementById('confetti-canvas');
+            const confettiCtx = confettiCanvas.getContext('2d');
+            // Controller buttons
+            const upBtn = document.getElementById('up-btn');
+            const downBtn = document.getElementById('down-btn');
+            const leftBtn = document.getElementById('left-btn');
+            const rightBtn = document.getElementById('right-btn');
+
+            // --- Game State & Settings ---
+            const TOTAL_LEVELS = 10;
+            let gridSize = 20;
+            let snake, food, direction, score, gameInterval, timerInterval, timeLeft;
+            let gameOver = false;
+            let soundEnabled = true;
+            let currentLevel = 1;
+            let unlockedLevel = 1;
+            let selectedSnake = 'ratSnake';
+
+            const snakeData = {
+                ratSnake: { name: "Rat Snake", colors: ['#D4A276', '#8A6F55', '#6F5E53'] },
+                indianKrait: { name: "Indian Krait", colors: ['#EEEEEE', '#4A4A4A', '#111111'] },
+                russellsViper: { name: "Russell's Viper", colors: ['#A67B5B', '#59453B', '#D9A47A'] },
+                indianCobra: { name: "Indian Cobra", colors: ['#4E342E', '#8D6E63', '#BCAAA4'] },
+                sawScaledViper: { name: "Saw-Scaled Viper", colors: ['#C8A37B', '#8C6D4F', '#E6CBA9'] }
+            };
+            const levelGoals = [100, 150, 200, 250, 300, 350, 400, 450, 500, 600];
+            const foodColors = ['#FF4ECD', '#00F5FF', '#39FF14'];
+
+            // --- Sound Synthesis (Tone.js) ---
+            const synth = new Tone.Synth().toDestination();
+            const polySynth = new Tone.PolySynth(Tone.Synth).toDestination();
+            const sounds = {
+                click: () => { if (soundEnabled) synth.triggerAttackRelease("C5", "16n"); },
+                eat: () => { if (soundEnabled) synth.triggerAttackRelease("E5", "16n"); },
+                eatGolden: () => { if (soundEnabled) polySynth.triggerAttackRelease(["C5", "G5"], "16n"); },
+                gameOver: () => { if (soundEnabled) synth.triggerAttackRelease("C3", "4n", Tone.now(), 0.8); },
+                levelUp: () => { if (soundEnabled) polySynth.triggerAttackRelease(["C4", "E4", "G4", "C5"], "8n"); }
+            };
+
+            function switchScreen(activeScreenId) {
+                [mainMenu, levelSelectScreen, gameScreen, endLevelScreen, settingsScreen].forEach(s => s.classList.add('hidden'));
+                document.getElementById(activeScreenId).classList.remove('hidden');
+            }
+
+            function init() {
+                populateSettings();
+                populateLevelMap();
+                setupController(); // Setup controller listeners
+            }
+
+            function populateSettings() {
+                snakeSelectorContainer.innerHTML = '';
+                Object.keys(snakeData).forEach(key => {
+                    const snake = snakeData[key];
+                    const card = document.createElement('div');
+                    card.className = `snake-card p-2 rounded-lg flex items-center justify-between cursor-pointer ${key === selectedSnake ? 'selected' : ''}`;
+                    card.dataset.snakeKey = key;
+                    const preview = document.createElement('div');
+                    preview.className = 'snake-preview';
+                    preview.style.background = `linear-gradient(90deg, ${snake.colors.join(', ')})`;
+                    card.innerHTML = `<span class="text-white">${snake.name}</span>`;
+                    card.appendChild(preview);
+                    card.addEventListener('click', () => {
+                        selectedSnake = key;
+                        document.querySelectorAll('.snake-card').forEach(c => c.classList.remove('selected'));
+                        card.classList.add('selected');
+                        sounds.click();
+                    });
+                    snakeSelectorContainer.appendChild(card);
+                });
+            }
+
+            function populateLevelMap() {
+                levelMap.innerHTML = '';
+                for (let i = 1; i <= TOTAL_LEVELS; i++) {
+                    const node = document.createElement('div');
+                    node.textContent = i;
+                    let status = i < unlockedLevel ? 'completed' : (i === unlockedLevel ? 'unlocked' : 'locked');
+                    node.className = `level-node font-press-start ${status}`;
+                    node.dataset.level = i;
+                    if (status !== 'locked') {
+                        node.addEventListener('click', () => {
+                            currentLevel = i;
+                            switchScreen('game-screen');
+                            initGame();
+                        });
+                    }
+                    levelMap.appendChild(node);
+                }
+            }
+
+            function initGame() {
+                const container = gameScreen.querySelector('.border-4');
+                const header = container.querySelector('.flex');
+                const canvasWidth = container.clientWidth - (gridSize / 2); // Adjust for padding
+                const canvasHeight = window.innerHeight * 0.5; // Adjusted height for controller
+                canvas.width = Math.floor(canvasWidth / gridSize) * gridSize;
+                canvas.height = Math.floor(canvasHeight / gridSize) * gridSize;
+
+                const startPos = { x: Math.floor(canvas.width / gridSize / 2), y: Math.floor(canvas.height / gridSize / 2) };
+                snake = [startPos, {x: startPos.x -1, y: startPos.y}]; // Start with length 2
+                direction = { x: 1, y: 0 };
+                score = 0;
+                timeLeft = 600;
+                gameOver = false;
+                
+                scoreEl.textContent = '0';
+                levelEl.textContent = currentLevel;
+                timeEl.textContent = timeLeft;
+
+                generateFood();
+                clearInterval(gameInterval);
+                clearInterval(timerInterval);
+                gameInterval = setInterval(gameLoop, 150);
+                timerInterval = setInterval(updateTimer, 1000);
+            }
+
+            function gameLoop() {
+                if (gameOver) return;
+                update();
+                draw();
+            }
+            
+            function updateTimer() {
+                timeLeft--;
+                timeEl.textContent = timeLeft;
+                if (timeLeft <= 0) endGame(false);
+            }
+
+            function update() {
+                const head = { x: snake[0].x + direction.x, y: snake[0].y + direction.y };
+
+                if (head.x < 0 || head.x >= canvas.width / gridSize || head.y < 0 || head.y >= canvas.height / gridSize) {
+                    endGame(false); return;
+                }
+                for (let i = 1; i < snake.length; i++) {
+                    if (head.x === snake[i].x && head.y === snake[i].y) {
+                        endGame(false); return;
+                    }
+                }
+
+                snake.unshift(head);
+
+                if (head.x === food.x && head.y === food.y) {
+                    score += food.golden ? 20 : 10;
+                    food.golden ? sounds.eatGolden() : sounds.eat();
+                    if (score >= levelGoals[currentLevel - 1]) {
+                        endGame(true); return;
+                    }
+                    scoreEl.textContent = score;
+                    generateFood();
+                } else {
+                    snake.pop();
+                }
+            }
+            
+            function draw() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                // Draw food (as a pixelated apple)
+                ctx.fillStyle = '#ff0000'; // Red for apple
+                ctx.shadowColor = '#ff0000';
+                ctx.shadowBlur = 10;
+                const foodX = food.x * gridSize;
+                const foodY = food.y * gridSize;
+                ctx.fillRect(foodX + gridSize / 4, foodY, gridSize / 2, gridSize / 2);
+                ctx.fillRect(foodX, foodY + gridSize / 4, gridSize, gridSize / 2);
+                ctx.fillStyle = '#008000'; // Green for leaf
+                ctx.fillRect(foodX + gridSize / 2, foodY - gridSize / 4, gridSize / 4, gridSize / 4);
+                ctx.shadowBlur = 0;
+
+
+                // Draw snake
+                if (snake.length < 2) return;
+
+                ctx.beginPath();
+                const snakeColor = snakeData[selectedSnake].colors[0];
+                ctx.strokeStyle = snakeColor;
+                ctx.lineWidth = gridSize * 0.8;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.shadowColor = snakeColor;
+                ctx.shadowBlur = 10;
+
+                for (let i = 0; i < snake.length - 1; i++) {
+                    const p1 = { x: snake[i].x * gridSize + gridSize / 2, y: snake[i].y * gridSize + gridSize / 2 };
+                    const p2 = { x: snake[i + 1].x * gridSize + gridSize / 2, y: snake[i + 1].y * gridSize + gridSize / 2 };
+                    
+                    if (i === 0) {
+                        ctx.moveTo(p1.x, p1.y);
+                    }
+                    
+                    const midPoint = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+                    ctx.quadraticCurveTo(p1.x, p1.y, midPoint.x, midPoint.y);
+                }
+                // Draw the last segment
+                const last = snake[snake.length - 2];
+                const veryLast = snake[snake.length - 1];
+                ctx.lineTo(veryLast.x * gridSize + gridSize / 2, veryLast.y * gridSize + gridSize / 2);
+
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            }
+
+            function generateFood() {
+                food = {
+                    x: Math.floor(Math.random() * (canvas.width / gridSize)),
+                    y: Math.floor(Math.random() * (canvas.height / gridSize)),
+                    golden: Math.random() < 0.1 // Not visually represented yet, but logic is there
+                };
+                for (const segment of snake) {
+                    if (food.x === segment.x && food.y === segment.y) {
+                        generateFood(); return;
+                    }
+                }
+            }
+
+            function endGame(levelCompleted) {
+                if (gameOver) return;
+                gameOver = true;
+                clearInterval(gameInterval);
+                clearInterval(timerInterval);
+                finalScoreEl.textContent = score;
+                endLevelButtons.innerHTML = '';
+
+                if (levelCompleted) {
+                    sounds.levelUp();
+                    triggerConfetti();
+                    endLevelTitle.textContent = "LEVEL UP!";
+                    endLevelMessage.textContent = `You crushed Level ${currentLevel}!`;
+                    if (currentLevel === unlockedLevel && unlockedLevel < TOTAL_LEVELS) unlockedLevel++;
+                    if (currentLevel < TOTAL_LEVELS) {
+                        const nextBtn = document.createElement('button');
+                        nextBtn.className = 'arcade-button py-2 px-6 rounded-lg';
+                        nextBtn.textContent = 'Next Level';
+                        nextBtn.onclick = () => { currentLevel++; switchScreen('game-screen'); initGame(); };
+                        endLevelButtons.appendChild(nextBtn);
+                    }
+                } else {
+                    sounds.gameOver();
+                    endLevelTitle.textContent = "GAME OVER";
+                    endLevelMessage.textContent = "The grid got the best of you.";
+                    const retryBtn = document.createElement('button');
+                    retryBtn.className = 'arcade-button py-2 px-6 rounded-lg';
+                    retryBtn.textContent = 'Retry';
+                    retryBtn.onclick = () => { switchScreen('game-screen'); initGame(); };
+                    endLevelButtons.appendChild(retryBtn);
+                }
+
+                const menuBtn = document.createElement('button');
+                menuBtn.className = 'arcade-button py-2 px-6 rounded-lg';
+                menuBtn.textContent = 'Level Select';
+                menuBtn.onclick = () => { populateLevelMap(); switchScreen('level-select-screen'); };
+                endLevelButtons.appendChild(menuBtn);
+                switchScreen('end-level-screen');
+            }
+
+            let touchStartX = 0, touchStartY = 0;
+            function handleGesture(touchEndX, touchEndY) {
+                const dx = touchEndX - touchStartX;
+                const dy = touchEndY - touchStartY;
+                if (Math.abs(dx) > Math.abs(dy)) {
+                    if (dx > 0 && direction.x === 0) changeDirection({ key: 'ArrowRight' });
+                    else if (dx < 0 && direction.x === 0) changeDirection({ key: 'ArrowLeft' });
+                } else {
+                    if (dy > 0 && direction.y === 0) changeDirection({ key: 'ArrowDown' });
+                    else if (dy < 0 && direction.y === 0) changeDirection({ key: 'ArrowUp' });
+                }
+            }
+            canvas.addEventListener('touchstart', e => { touchStartX = e.changedTouches[0].screenX; touchStartY = e.changedTouches[0].screenY; }, { passive: true });
+            canvas.addEventListener('touchend', e => { handleGesture(e.changedTouches[0].screenX, e.changedTouches[0].screenY); }, { passive: true });
+
+            function changeDirection(e) {
+                if (gameOver) return;
+                const key = e.key;
+                if ((key === 'ArrowUp' || key === 'w') && direction.y === 0) direction = { x: 0, y: -1 };
+                else if ((key === 'ArrowDown' || key === 's') && direction.y === 0) direction = { x: 0, y: 1 };
+                else if ((key === 'ArrowLeft' || key === 'a') && direction.x === 0) direction = { x: -1, y: 0 };
+                else if ((key === 'ArrowRight' || key === 'd') && direction.x === 0) direction = { x: 1, y: 0 };
+            }
+            document.addEventListener('keydown', changeDirection);
+
+            function setupController() {
+                upBtn.addEventListener('click', () => changeDirection({ key: 'ArrowUp' }));
+                downBtn.addEventListener('click', () => changeDirection({ key: 'ArrowDown' }));
+                leftBtn.addEventListener('click', () => changeDirection({ key: 'ArrowLeft' }));
+                rightBtn.addEventListener('click', () => changeDirection({ key: 'ArrowRight' }));
+            }
+
+            let particles = [];
+            function triggerConfetti() {
+                const pCount = 200;
+                const colors = ['#FF4ECD', '#00F5FF', '#39FF14', '#FFD300'];
+                for (let i = 0; i < pCount; i++) particles.push({ x: confettiCanvas.width / 2, y: confettiCanvas.height / 2, color: colors[Math.floor(Math.random() * colors.length)], radius: Math.random() * 3 + 2, vx: (Math.random() - 0.5) * 15, vy: (Math.random() - 0.5) * 15, alpha: 1 });
+                animateConfetti();
+            }
+            function animateConfetti() {
+                confettiCanvas.width = window.innerWidth; confettiCanvas.height = window.innerHeight;
+                confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+                particles.forEach((p, i) => {
+                    p.x += p.vx; p.y += p.vy; p.vy += 0.2; p.alpha -= 0.01;
+                    if (p.alpha <= 0) particles.splice(i, 1);
+                    else { confettiCtx.globalAlpha = p.alpha; confettiCtx.beginPath(); confettiCtx.fillStyle = p.color; confettiCtx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); confettiCtx.fill(); }
+                });
+                if (particles.length > 0) requestAnimationFrame(animateConfetti);
+            }
+
+            startGameBtn.addEventListener('click', () => { sounds.click(); populateLevelMap(); switchScreen('level-select-screen'); });
+            settingsBtn.addEventListener('click', () => { sounds.click(); switchScreen('settings-screen'); });
+            levelBackBtn.addEventListener('click', () => { sounds.click(); switchScreen('main-menu'); });
+            settingsBackBtn.addEventListener('click', () => { sounds.click(); switchScreen('main-menu'); });
+            soundToggleBtn.addEventListener('click', () => { soundEnabled = !soundEnabled; soundToggleBtn.textContent = soundEnabled ? 'ON' : 'OFF'; soundToggleBtn.style.backgroundColor = soundEnabled ? 'var(--hot-pink)' : '#555'; sounds.click(); });
+            window.addEventListener('resize', () => { if (!gameScreen.classList.contains('hidden')) initGame(); });
+
+            init();
+        });
+    </script>
+</body>
+</html>
